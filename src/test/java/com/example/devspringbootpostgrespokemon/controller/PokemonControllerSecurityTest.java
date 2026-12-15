@@ -1,7 +1,10 @@
 package com.example.devspringbootpostgrespokemon.controller;
 
+import com.example.devspringbootpostgrespokemon.model.RegisteredPokemonModel;
+import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -46,6 +49,19 @@ class PokemonControllerSecurityTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private PokemonRegisteredRepository pokemonRegisteredRepository;
+
+    private RegisteredPokemonModel pikachu;
+
+    @BeforeEach
+    void setUp() {
+        pokemonRegisteredRepository.deleteAll();
+        pikachu = savePokemon("Pikachu");
+        savePokemon("Charmander");
+        savePokemon("Bulbasaur");
+    }
+
     @Test
     void requestWithoutTokenIsUnauthorized() throws Exception {
         mockMvc.perform(get(POKEMON_URL))
@@ -60,6 +76,26 @@ class PokemonControllerSecurityTest {
         mockMvc.perform(get(POKEMON_URL).header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
+    void userRoleCanGetSpecificPokemonById() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(get("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pikachu.getId()))
+                .andExpect(jsonPath("$.name").value("Pikachu"));
+    }
+
+    @Test
+    void getNonExistentPokemonReturnsNotFound() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(get("/pokemon/999999")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -129,6 +165,12 @@ class PokemonControllerSecurityTest {
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    private RegisteredPokemonModel savePokemon(String name) {
+        RegisteredPokemonModel pokemon = new RegisteredPokemonModel();
+        pokemon.setName(name);
+        return pokemonRegisteredRepository.save(pokemon);
     }
 
     private static String bearer(String token) {
