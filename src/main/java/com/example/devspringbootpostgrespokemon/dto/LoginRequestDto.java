@@ -1,9 +1,9 @@
-package com.example.devspringbootpostgrespokemon.auth.dto;
+package com.example.devspringbootpostgrespokemon.dto;
 
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Size;
 
-public class LoginRequest {
+public class LoginRequestDto {
 
     @NotBlank
     @Size(max = 100)
@@ -13,10 +13,10 @@ public class LoginRequest {
     @Size(max = 128)
     private String password;
 
-    public LoginRequest() {
+    public LoginRequestDto() {
     }
 
-    public LoginRequest(String username, String password) {
+    public LoginRequestDto(String username, String password) {
         this.username = username;
         this.password = password;
     }

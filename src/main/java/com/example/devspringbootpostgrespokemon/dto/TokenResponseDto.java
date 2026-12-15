@@ -1,6 +1,6 @@
-package com.example.devspringbootpostgrespokemon.auth.dto;
+package com.example.devspringbootpostgrespokemon.dto;
 
-public class TokenResponse {
+public class TokenResponseDto {
 
     private static final String BEARER = "Bearer";
 
@@ -8,14 +8,14 @@ public class TokenResponse {
     private final String tokenType;
     private final long expiresIn;
 
-    private TokenResponse(String accessToken, String tokenType, long expiresIn) {
+    private TokenResponseDto(String accessToken, String tokenType, long expiresIn) {
         this.accessToken = accessToken;
         this.tokenType = tokenType;
         this.expiresIn = expiresIn;
     }
 
-    public static TokenResponse bearer(String accessToken, long expiresInSeconds) {
-        return new TokenResponse(accessToken, BEARER, expiresInSeconds);
+    public static TokenResponseDto bearer(String accessToken, long expiresInSeconds) {
+        return new TokenResponseDto(accessToken, BEARER, expiresInSeconds);
     }
 
     public String getAccessToken() {

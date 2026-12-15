@@ -1,6 +1,6 @@
 package com.example.devspringbootpostgrespokemon.security;
 
-import com.example.devspringbootpostgrespokemon.auth.dto.TokenResponse;
+import com.example.devspringbootpostgrespokemon.dto.TokenResponseDto;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -31,7 +31,7 @@ public class JwtTokenService {
         this.expiration = properties.getJwt().getExpiration();
     }
 
-    public TokenResponse generateToken(Authentication authentication) {
+    public TokenResponseDto generateToken(Authentication authentication) {
         Instant issuedAt = Instant.now();
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -45,7 +45,7 @@ public class JwtTokenService {
         JwsHeader header = JwsHeader.with(JwtConfig.SIGNING_ALGORITHM).build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
 
-        return TokenResponse.bearer(token, expiration.toSeconds());
+        return TokenResponseDto.bearer(token, expiration.toSeconds());
     }
 
     private static List<String> extractRoles(Authentication authentication) {

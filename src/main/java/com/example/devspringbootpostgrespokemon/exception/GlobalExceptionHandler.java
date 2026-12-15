@@ -11,6 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import javax.persistence.EntityNotFoundException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -20,13 +21,18 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /** Mensaje genérico: no revela si falló el usuario o la contraseña. */
+    /**
+     * Mensaje genérico: no revela si falló el usuario o la contraseña.
+     */
     private static final String INVALID_CREDENTIALS = "Invalid username or password";
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErrorResponse> handleAuthentication(AuthenticationException ex) {
         log.debug("Authentication failed: {}", ex.getMessage());
-        return toResponse(ErrorResponse.of(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS));
+
+        return toResponse(ErrorResponse.of(
+                HttpStatus.UNAUTHORIZED,
+                INVALID_CREDENTIALS));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -34,14 +40,29 @@ public class GlobalExceptionHandler {
         Map<String, String> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
                 .collect(Collectors.toMap(
                         FieldError::getField,
-                        error -> Objects.requireNonNullElse(error.getDefaultMessage(), "invalid value"),
+                        error -> Objects.requireNonNullElse(
+                                error.getDefaultMessage(),
+                                "invalid value"),
                         (first, second) -> first));
-        return toResponse(ErrorResponse.withFieldErrors(HttpStatus.BAD_REQUEST, "Validation failed", fieldErrors));
+
+        return toResponse(ErrorResponse.withFieldErrors(
+                HttpStatus.BAD_REQUEST,
+                "Validation failed",
+                fieldErrors));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
-        return toResponse(ErrorResponse.of(HttpStatus.BAD_REQUEST, "Malformed request body"));
+        return toResponse(ErrorResponse.of(
+                HttpStatus.BAD_REQUEST,
+                "Malformed request body"));
+    }
+
+    @ExceptionHandler(EntityNotFoundException.class)
+    public ResponseEntity<String> handleNotFound(EntityNotFoundException ex) {
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(ex.getMessage());
     }
 
     private static ResponseEntity<ErrorResponse> toResponse(ErrorResponse body) {
