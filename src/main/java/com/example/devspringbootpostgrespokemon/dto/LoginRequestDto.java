@@ -1,8 +1,19 @@
 package com.example.devspringbootpostgrespokemon.dto;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
+
 import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Size;
 
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@ToString
 public class LoginRequestDto {
 
     @NotBlank
@@ -11,35 +22,6 @@ public class LoginRequestDto {
 
     @NotBlank
     @Size(max = 128)
+    @ToString.Exclude
     private String password;
-
-    public LoginRequestDto() {
-    }
-
-    public LoginRequestDto(String username, String password) {
-        this.username = username;
-        this.password = password;
-    }
-
-    public String getUsername() {
-        return username;
-    }
-
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
-
-    /** No expone la contraseña en logs. */
-    @Override
-    public String toString() {
-        return "LoginRequest{username='" + username + "', password='[PROTECTED]'}";
-    }
 }
