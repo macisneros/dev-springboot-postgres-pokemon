@@ -1,9 +1,11 @@
 package com.example.devspringbootpostgrespokemon.controller;
 
-import com.example.devspringbootpostgrespokemon.service.AuthService;
 import com.example.devspringbootpostgrespokemon.dto.LoginRequestDto;
 import com.example.devspringbootpostgrespokemon.dto.TokenResponseDto;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.example.devspringbootpostgrespokemon.service.AuthService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,11 +15,14 @@ import javax.validation.Valid;
 
 @RestController
 @RequestMapping("/auth")
+@RequiredArgsConstructor
+@Tag(name = "Auth", description = "Autenticación y emisión de tokens JWT")
 public class AuthController {
-    @Autowired
-    private AuthService authService;
-    
+
+    private final AuthService authService;
+
     @PostMapping("/login")
+    @Operation(summary = "Autenticar usuario y emitir un token JWT Bearer")
     public TokenResponseDto login(@Valid @RequestBody LoginRequestDto request) {
         return authService.login(request);
     }
