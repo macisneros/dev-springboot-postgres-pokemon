@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -107,6 +108,150 @@ class PokemonControllerSecurityTest {
     }
 
     @Test
+    void adminRoleCanCreatePokemon() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Squirtle\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.name").value("Squirtle"));
+    }
+
+    @Test
+    void createDuplicatePokemonCaseInsensitiveReturnsConflict() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"pikachu\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void createPokemonWithBlankNameReturnsBadRequest() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.name").exists());
+    }
+
+    @Test
+    void userRoleCannotCreatePokemon() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(post("/pokemon")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Squirtle\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unauthenticatedCannotCreatePokemon() throws Exception {
+        mockMvc.perform(post("/pokemon")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Squirtle\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminRoleCanDeletePokemon() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(delete("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deleteNonExistentPokemonReturnsNotFound() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(delete("/pokemon/999999")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void userRoleCannotDeletePokemon() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(delete("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unauthenticatedCannotDeletePokemon() throws Exception {
+        mockMvc.perform(delete("/pokemon/" + pikachu.getId()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminRoleCanDeletePokemonByNameCaseInsensitive() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(delete("/pokemon")
+                        .param("name", "pikachu")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deleteNonExistentPokemonByNameReturnsNotFound() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(delete("/pokemon")
+                        .param("name", "Mewtwo")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deletePokemonWithBlankNameReturnsBadRequest() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(delete("/pokemon")
+                        .param("name", "   ")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void userRoleCannotDeletePokemonByName() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(delete("/pokemon")
+                        .param("name", "Pikachu")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unauthenticatedCannotDeletePokemonByName() throws Exception {
+        mockMvc.perform(delete("/pokemon").param("name", "Pikachu"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void tokenWithoutRequiredRoleIsForbidden() throws Exception {
         String token = encode(Instant.now().plus(5, ChronoUnit.MINUTES), List.of("GUEST"), ISSUER);
 
@@ -168,9 +313,11 @@ class PokemonControllerSecurityTest {
     }
 
     private RegisteredPokemonModel savePokemon(String name) {
-        RegisteredPokemonModel pokemon = new RegisteredPokemonModel();
-        pokemon.setName(name);
-        return pokemonRegisteredRepository.save(pokemon);
+        return pokemonRegisteredRepository.save(
+                RegisteredPokemonModel.builder()
+                        .name(name)
+                        .build()
+        );
     }
 
     private static String bearer(String token) {

@@ -1,7 +1,6 @@
 package com.example.devspringbootpostgrespokemon.exception;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -12,14 +11,14 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import javax.persistence.EntityNotFoundException;
+import javax.validation.ConstraintViolationException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
      * Mensaje genérico: no revela si falló el usuario o la contraseña.
@@ -51,11 +50,25 @@ public class GlobalExceptionHandler {
                 fieldErrors));
     }
 
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
+        return toResponse(ErrorResponse.of(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
         return toResponse(ErrorResponse.of(
                 HttpStatus.BAD_REQUEST,
                 "Malformed request body"));
+    }
+
+    @ExceptionHandler(DuplicatePokemonException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicatePokemon(DuplicatePokemonException ex) {
+        return toResponse(ErrorResponse.of(
+                HttpStatus.CONFLICT,
+                ex.getMessage()));
     }
 
     @ExceptionHandler(EntityNotFoundException.class)

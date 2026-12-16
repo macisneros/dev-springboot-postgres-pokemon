@@ -28,7 +28,14 @@ import java.util.stream.Collectors;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    private static final String[] PUBLIC_ENDPOINTS = {"/auth/login", "/error"};
+    private static final String[] PUBLIC_ENDPOINTS = {
+            "/auth/login",
+            "/error",
+            "/swagger-ui.html",
+            "/swagger-ui/**",
+            "/v3/api-docs",
+            "/v3/api-docs/**"
+    };
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -39,6 +46,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .mvcMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .mvcMatchers(HttpMethod.GET, "/pokemon/**").hasAnyRole(Role.USER.name(), Role.ADMIN.name())
+                        .mvcMatchers(HttpMethod.POST, "/pokemon", "/pokemon/**").hasRole(Role.ADMIN.name())
+                        .mvcMatchers(HttpMethod.DELETE, "/pokemon", "/pokemon/**").hasRole(Role.ADMIN.name())
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
