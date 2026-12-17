@@ -22,6 +22,7 @@ public class OpenApiConfig {
     public static final String TAG_POKEMON = "Pokemon";
     public static final String TAG_POKEMON_MOVEMENTS = "Pokemon Movements";
     public static final String TAG_POKEMON_EVOLUTION = "Pokemon Evolution";
+    public static final String TAG_POKEMON_STATISTICS = "Pokemon Statistics";
     public static final String TAG_MOVEMENTS = "Movements";
 
     private static final List<String> PATH_ORDER = List.of(
@@ -31,6 +32,7 @@ public class OpenApiConfig {
             "/pokemon/{id}",
             "/pokemon/{id}/movements",
             "/pokemon/{id}/evolution",
+            "/pokemon/{id}/statistics",
             "/movements",
             "/movements/{id}"
     );
@@ -47,6 +49,7 @@ public class OpenApiConfig {
                         new Tag().name(TAG_POKEMON).description("CRUD de Pokémon registrados"),
                         new Tag().name(TAG_POKEMON_MOVEMENTS).description("Asignación y actualización de movimientos por Pokémon (máx. 6 slots)"),
                         new Tag().name(TAG_POKEMON_EVOLUTION).description("Relación evolutiva y fases entre Pokémon registrados"),
+                        new Tag().name(TAG_POKEMON_STATISTICS).description("Estadísticas de combate por Pokémon (health, attack, defense, specialAttack, specialDefense, velocity)"),
                         new Tag().name(TAG_MOVEMENTS).description("Catálogo maestro de movimientos Pokémon")
                 ))
                 .components(new Components()

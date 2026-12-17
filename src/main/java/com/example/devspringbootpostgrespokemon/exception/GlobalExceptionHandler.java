@@ -64,7 +64,12 @@ public class GlobalExceptionHandler {
                 "Malformed request body"));
     }
 
-    @ExceptionHandler({DuplicatePokemonException.class, MovementConflictException.class, EvolutionConflictException.class})
+    @ExceptionHandler({
+            DuplicatePokemonException.class,
+            MovementConflictException.class,
+            EvolutionConflictException.class,
+            StatisticsConflictException.class
+    })
     public ResponseEntity<ErrorResponse> handleConflict(RuntimeException ex) {
         return toResponse(ErrorResponse.of(
                 HttpStatus.CONFLICT,
