@@ -6,12 +6,15 @@ import com.example.devspringbootpostgrespokemon.repository.EvolutionRepository;
 import com.example.devspringbootpostgrespokemon.repository.MovementRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonMovementsRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
+import com.example.devspringbootpostgrespokemon.repository.PokemonStatisticsRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -39,6 +42,9 @@ class MovementControllerIntegrationTest {
     private MovementRepository movementRepository;
 
     @Autowired
+    private PokemonStatisticsRepository pokemonStatisticsRepository;
+
+    @Autowired
     private EvolutionRepository evolutionRepository;
 
     @Autowired
@@ -47,8 +53,18 @@ class MovementControllerIntegrationTest {
     @Autowired
     private PokemonRegisteredRepository pokemonRegisteredRepository;
 
+    @Autowired
+    private CacheManager cacheManager;
+
     @BeforeEach
     void setUp() {
+        cacheManager.getCacheNames().forEach(name -> {
+            Cache cache = cacheManager.getCache(name);
+            if (cache != null) {
+                cache.clear();
+            }
+        });
+        pokemonStatisticsRepository.deleteAll();
         evolutionRepository.deleteAll();
         pokemonMovementsRepository.deleteAll();
         movementRepository.deleteAll();

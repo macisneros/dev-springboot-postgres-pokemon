@@ -1,5 +1,6 @@
 package com.example.devspringbootpostgrespokemon.service;
 
+import com.example.devspringbootpostgrespokemon.config.CacheConfig;
 import com.example.devspringbootpostgrespokemon.dto.PatchPokemonMovementsRequestDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonMovementsDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonMovementsRequestDto;
@@ -12,6 +13,8 @@ import com.example.devspringbootpostgrespokemon.repository.MovementRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonMovementsRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,12 +42,20 @@ public class PokemonMovementService {
     private final MovementRepository movementRepository;
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.POKEMON_DETAIL, key = "#id"),
+            @CacheEvict(value = CacheConfig.POKEMON_LIST, allEntries = true)
+    })
     public PokemonMovementsDto addMovementsById(Long id, PokemonMovementsRequestDto request) {
         RegisteredPokemonModel pokemon = findPokemonByIdOrThrow(id);
         return appendMovements(pokemon, request.getMovements());
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.POKEMON_DETAIL, key = "#id"),
+            @CacheEvict(value = CacheConfig.POKEMON_LIST, allEntries = true)
+    })
     public PokemonMovementsDto replaceMovementsById(Long id, PokemonMovementsRequestDto request) {
         RegisteredPokemonModel pokemon = findPokemonByIdOrThrow(id);
         List<MovementModel> resolvedMovements = resolveCatalogMovements(request.getMovements());
@@ -87,6 +98,10 @@ public class PokemonMovementService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.POKEMON_DETAIL, key = "#id"),
+            @CacheEvict(value = CacheConfig.POKEMON_LIST, allEntries = true)
+    })
     public PokemonMovementsDto patchMovementsById(Long id, PatchPokemonMovementsRequestDto request) {
         RegisteredPokemonModel pokemon = findPokemonByIdOrThrow(id);
         List<PokemonMovementsModel> existing =
@@ -169,6 +184,10 @@ public class PokemonMovementService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.POKEMON_DETAIL, key = "#id"),
+            @CacheEvict(value = CacheConfig.POKEMON_LIST, allEntries = true)
+    })
     public void clearMovementsById(Long id) {
         RegisteredPokemonModel pokemon = findPokemonByIdOrThrow(id);
         pokemonMovementsRepository.deleteByIdPokemonId(pokemon.getId());

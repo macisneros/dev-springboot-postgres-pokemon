@@ -1,5 +1,6 @@
 package com.example.devspringbootpostgrespokemon.service;
 
+import com.example.devspringbootpostgrespokemon.config.CacheConfig;
 import com.example.devspringbootpostgrespokemon.dto.EvolutionDto;
 import com.example.devspringbootpostgrespokemon.dto.EvolutionRequestDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonDto;
@@ -10,11 +11,15 @@ import com.example.devspringbootpostgrespokemon.model.RegisteredPokemonModel;
 import com.example.devspringbootpostgrespokemon.repository.EvolutionRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.persistence.EntityNotFoundException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -30,22 +35,29 @@ public class PokemonEvolutionService {
     private final EvolutionRepository evolutionRepository;
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.POKEMON_EVOLUTION, key = "#pokemonId")
     public PokemonEvolutionResponseDto getEvolutionByPokemonId(Long pokemonId) {
         RegisteredPokemonModel pokemon = findPokemonOrThrow(pokemonId);
-        Optional<EvolutionModel> incoming = evolutionRepository.findByEvolvedPokemonId(pokemonId);
-        List<EvolutionModel> outgoing = evolutionRepository.findByPokemonIdOrderByIdAsc(pokemonId);
+        List<EvolutionModel> related = evolutionRepository.findAllRelatedByPokemonIds(List.of(pokemonId));
 
-        short currentStage = incoming
-                .map(e -> (short) (e.getCurrentStage() + 1))
-                .orElse((short) 1);
+        EvolutionModel incoming = null;
+        List<PokemonDto> evolvesTo = new ArrayList<>();
+        for (EvolutionModel evolution : related) {
+            if (evolution.getEvolvedPokemon().getId().equals(pokemonId) && incoming == null) {
+                incoming = evolution;
+            }
+            if (evolution.getPokemon().getId().equals(pokemonId)) {
+                evolvesTo.add(toPokemonDto(evolution.getEvolvedPokemon()));
+            }
+        }
 
-        PokemonDto evolvesFrom = incoming
-                .map(e -> toPokemonDto(e.getPokemon()))
-                .orElse(null);
+        short currentStage = (incoming != null)
+                ? (short) (incoming.getCurrentStage() + 1)
+                : 1;
 
-        List<PokemonDto> evolvesTo = outgoing.stream()
-                .map(e -> toPokemonDto(e.getEvolvedPokemon()))
-                .collect(Collectors.toList());
+        PokemonDto evolvesFrom = (incoming != null)
+                ? toPokemonDto(incoming.getPokemon())
+                : null;
 
         return PokemonEvolutionResponseDto.builder()
                 .id(pokemon.getId())
@@ -57,6 +69,11 @@ public class PokemonEvolutionService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.POKEMON_EVOLUTION, allEntries = true),
+            @CacheEvict(value = CacheConfig.POKEMON_DETAIL, allEntries = true),
+            @CacheEvict(value = CacheConfig.POKEMON_LIST, allEntries = true)
+    })
     public EvolutionDto createEvolution(Long pokemonId, EvolutionRequestDto request) {
         RegisteredPokemonModel pokemon = findPokemonOrThrow(pokemonId);
         RegisteredPokemonModel evolvedPokemon = findPokemonOrThrow(request.getEvolvedPokemonId());
@@ -72,9 +89,10 @@ public class PokemonEvolutionService {
 
         ensureNoCycle(pokemon.getId(), evolvedPokemon.getId());
 
-        short currentStage = evolutionRepository.findByEvolvedPokemonId(pokemon.getId())
-                .map(parent -> (short) (parent.getCurrentStage() + 1))
-                .orElse((short) 1);
+        short currentStage =
+                evolutionRepository.findByEvolvedPokemonId(pokemon.getId())
+                        .map(parent -> (short) (parent.getCurrentStage() + 1))
+                        .orElse((short) 1);
 
         EvolutionModel saved = evolutionRepository.save(
                 EvolutionModel.builder()
@@ -96,6 +114,11 @@ public class PokemonEvolutionService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.POKEMON_EVOLUTION, allEntries = true),
+            @CacheEvict(value = CacheConfig.POKEMON_DETAIL, allEntries = true),
+            @CacheEvict(value = CacheConfig.POKEMON_LIST, allEntries = true)
+    })
     public EvolutionDto replaceEvolution(Long pokemonId, EvolutionRequestDto request) {
         RegisteredPokemonModel pokemon = findPokemonOrThrow(pokemonId);
         RegisteredPokemonModel evolvedPokemon = findPokemonOrThrow(request.getEvolvedPokemonId());
@@ -104,7 +127,9 @@ public class PokemonEvolutionService {
             throw new EvolutionConflictException("A Pokemon cannot evolve into itself");
         }
 
-        Optional<EvolutionModel> existingIncoming = evolutionRepository.findByEvolvedPokemonId(evolvedPokemon.getId());
+        Optional<EvolutionModel> existingIncoming =
+                evolutionRepository.findByEvolvedPokemonId(evolvedPokemon.getId());
+
         if (existingIncoming.isPresent()
                 && !existingIncoming.get().getPokemon().getId().equals(pokemon.getId())) {
             throw new EvolutionConflictException(
@@ -113,9 +138,10 @@ public class PokemonEvolutionService {
 
         ensureNoCycle(pokemon.getId(), evolvedPokemon.getId());
 
-        short currentStage = evolutionRepository.findByEvolvedPokemonId(pokemon.getId())
-                .map(parent -> (short) (parent.getCurrentStage() + 1))
-                .orElse((short) 1);
+        short currentStage =
+                evolutionRepository.findByEvolvedPokemonId(pokemon.getId())
+                        .map(parent -> (short) (parent.getCurrentStage() + 1))
+                        .orElse((short) 1);
 
         List<EvolutionModel> existingOutgoing = evolutionRepository.findByPokemonIdOrderByIdAsc(pokemon.getId());
         EvolutionModel kept = null;
@@ -169,6 +195,11 @@ public class PokemonEvolutionService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.POKEMON_EVOLUTION, allEntries = true),
+            @CacheEvict(value = CacheConfig.POKEMON_DETAIL, allEntries = true),
+            @CacheEvict(value = CacheConfig.POKEMON_LIST, allEntries = true)
+    })
     public void deleteEvolution(Long pokemonId, Long evolvedPokemonId) {
         findPokemonOrThrow(pokemonId);
 
@@ -200,10 +231,13 @@ public class PokemonEvolutionService {
         Set<Long> visited = new HashSet<>();
         Long cursor = sourcePokemonId;
         while (cursor != null && visited.add(cursor)) {
-            Optional<EvolutionModel> parent = evolutionRepository.findByEvolvedPokemonId(cursor);
+            Optional<EvolutionModel> parent =
+                    evolutionRepository.findByEvolvedPokemonId(cursor);
+
             if (parent.isEmpty()) {
                 return;
             }
+
             Long parentId = parent.get().getPokemon().getId();
             if (parentId.equals(targetEvolvedId)) {
                 throw new EvolutionConflictException("Evolution cycle detected");
@@ -225,7 +259,9 @@ public class PokemonEvolutionService {
             Long currentId = pokemonQueue.poll();
             short currentStage = stageQueue.poll();
 
-            List<EvolutionModel> children = evolutionRepository.findByPokemonIdOrderByIdAsc(currentId);
+            List<EvolutionModel> children =
+                    evolutionRepository.findByPokemonIdOrderByIdAsc(currentId);
+
             for (EvolutionModel child : children) {
                 if (child.getCurrentStage() != currentStage) {
                     child.setCurrentStage(currentStage);
