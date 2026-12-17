@@ -12,7 +12,7 @@ import javax.validation.constraints.Size;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class CreatePokemonRequestDto {
+public class PokemonRequestDto {
 
     @NotBlank(message = "Pokemon name is required")
     @Size(max = 100, message = "Pokemon name must be at most 100 characters")
