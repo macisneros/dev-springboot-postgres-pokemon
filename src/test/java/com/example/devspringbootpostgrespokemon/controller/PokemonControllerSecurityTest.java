@@ -2,6 +2,7 @@ package com.example.devspringbootpostgrespokemon.controller;
 
 import com.example.devspringbootpostgrespokemon.model.MovementModel;
 import com.example.devspringbootpostgrespokemon.model.RegisteredPokemonModel;
+import com.example.devspringbootpostgrespokemon.repository.EvolutionRepository;
 import com.example.devspringbootpostgrespokemon.repository.MovementRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonMovementsRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
@@ -62,6 +63,9 @@ class PokemonControllerSecurityTest {
     private PokemonRegisteredRepository pokemonRegisteredRepository;
 
     @Autowired
+    private EvolutionRepository evolutionRepository;
+
+    @Autowired
     private PokemonMovementsRepository pokemonMovementsRepository;
 
     @Autowired
@@ -71,6 +75,7 @@ class PokemonControllerSecurityTest {
 
     @BeforeEach
     void setUp() {
+        evolutionRepository.deleteAll();
         pokemonMovementsRepository.deleteAll();
         movementRepository.deleteAll();
         pokemonRegisteredRepository.deleteAll();
@@ -619,27 +624,43 @@ class PokemonControllerSecurityTest {
     }
 
     @Test
-    void patchPokemonMovementSlotReplacesSpecificSlot() throws Exception {
+    void patchPokemonMovementSlotsModifiesOnlySpecifiedSlotsAndSupportsSwapAndEmptyNoOp() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
 
         mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
+                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\",\"Cola Férrea\"]}"))
                 .andExpect(status().isOk());
 
+        // Empty array makes no changes
         mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
-                        .param("slot", "1")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Rayo\"}"))
+                        .content("{\"movements\":[]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movements", contains("Impactrueno", "Ataque Rápido", "Cola Férrea")));
+
+        // Patch slots 1 and 3 while leaving slot 2 untouched
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[{\"slot\":1,\"name\":\"Rayo\"},{\"slot\":3,\"name\":\"Psíquico\"}]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(pikachu.getId()))
-                .andExpect(jsonPath("$.movements", contains("Rayo", "Ataque Rápido")));
+                .andExpect(jsonPath("$.movements", contains("Rayo", "Ataque Rápido", "Psíquico")));
+
+        // Swap slots 1 and 2 in a single patch
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[{\"slot\":1,\"name\":\"Ataque Rápido\"},{\"slot\":2,\"name\":\"Rayo\"}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movements", contains("Ataque Rápido", "Rayo", "Psíquico")));
     }
 
     @Test
-    void patchPokemonMovementSlotValidatesSlotRangeDuplicatesAndExistence() throws Exception {
+    void patchPokemonMovementSlotsValidatesSlotRangeDuplicatesAndExistence() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
 
         mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
@@ -649,38 +670,39 @@ class PokemonControllerSecurityTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
-                        .param("slot", "0")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Rayo\"}"))
+                        .content("{\"movements\":[{\"slot\":0,\"name\":\"Rayo\"}]}"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
-                        .param("slot", "7")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Rayo\"}"))
+                        .content("{\"movements\":[{\"slot\":7,\"name\":\"Rayo\"}]}"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
-                        .param("slot", "1")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Ataque Rápido\"}"))
+                        .content("{\"movements\":[{\"slot\":1,\"name\":\"Rayo\"},{\"slot\":1,\"name\":\"Cola Férrea\"}]}"))
                 .andExpect(status().isConflict());
 
         mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
-                        .param("slot", "1")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Inexistente\"}"))
+                        .content("{\"movements\":[{\"slot\":1,\"name\":\"Ataque Rápido\"}]}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[{\"slot\":1,\"name\":\"Inexistente\"}]}"))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(patch("/pokemon/999999/movements")
-                        .param("slot", "1")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Rayo\"}"))
+                        .content("{\"movements\":[{\"slot\":1,\"name\":\"Rayo\"}]}"))
                 .andExpect(status().isNotFound());
     }
 

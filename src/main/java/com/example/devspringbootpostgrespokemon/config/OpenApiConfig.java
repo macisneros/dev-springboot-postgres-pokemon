@@ -21,6 +21,7 @@ public class OpenApiConfig {
     public static final String TAG_AUTH = "Auth";
     public static final String TAG_POKEMON = "Pokemon";
     public static final String TAG_POKEMON_MOVEMENTS = "Pokemon Movements";
+    public static final String TAG_POKEMON_EVOLUTION = "Pokemon Evolution";
     public static final String TAG_MOVEMENTS = "Movements";
 
     private static final List<String> PATH_ORDER = List.of(
@@ -29,6 +30,7 @@ public class OpenApiConfig {
             "/pokemon",
             "/pokemon/{id}",
             "/pokemon/{id}/movements",
+            "/pokemon/{id}/evolution",
             "/movements",
             "/movements/{id}"
     );
@@ -39,11 +41,12 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("Pokemon Registry API")
                         .version("1.0.0")
-                        .description("API REST con autenticación JWT para consultar, registrar y gestionar Pokémon y sus movimientos en PostgreSQL."))
+                        .description("API REST con autenticación JWT para consultar, registrar y gestionar Pokémon, sus movimientos y evoluciones en PostgreSQL."))
                 .tags(List.of(
                         new Tag().name(TAG_AUTH).description("Autenticación y emisión de tokens JWT"),
                         new Tag().name(TAG_POKEMON).description("CRUD de Pokémon registrados"),
                         new Tag().name(TAG_POKEMON_MOVEMENTS).description("Asignación y actualización de movimientos por Pokémon (máx. 6 slots)"),
+                        new Tag().name(TAG_POKEMON_EVOLUTION).description("Relación evolutiva y fases entre Pokémon registrados"),
                         new Tag().name(TAG_MOVEMENTS).description("Catálogo maestro de movimientos Pokémon")
                 ))
                 .components(new Components()

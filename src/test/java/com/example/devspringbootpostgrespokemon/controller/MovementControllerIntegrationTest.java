@@ -2,6 +2,7 @@ package com.example.devspringbootpostgrespokemon.controller;
 
 import com.example.devspringbootpostgrespokemon.model.MovementModel;
 import com.example.devspringbootpostgrespokemon.model.RegisteredPokemonModel;
+import com.example.devspringbootpostgrespokemon.repository.EvolutionRepository;
 import com.example.devspringbootpostgrespokemon.repository.MovementRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonMovementsRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
@@ -38,6 +39,9 @@ class MovementControllerIntegrationTest {
     private MovementRepository movementRepository;
 
     @Autowired
+    private EvolutionRepository evolutionRepository;
+
+    @Autowired
     private PokemonMovementsRepository pokemonMovementsRepository;
 
     @Autowired
@@ -45,6 +49,7 @@ class MovementControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        evolutionRepository.deleteAll();
         pokemonMovementsRepository.deleteAll();
         movementRepository.deleteAll();
         pokemonRegisteredRepository.deleteAll();

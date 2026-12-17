@@ -36,11 +36,15 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.info.title").value("Pokemon Registry API"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
                 .andExpect(jsonPath("$.tags[*].name", contains(
-                        "Auth", "Pokemon", "Pokemon Movements", "Movements")))
+                        "Auth", "Pokemon", "Pokemon Movements", "Pokemon Evolution", "Movements")))
                 .andExpect(jsonPath("$.paths['/pokemon/{id}/movements'].post.tags", contains("Pokemon Movements")))
                 .andExpect(jsonPath("$.paths['/pokemon/{id}/movements'].put.tags", contains("Pokemon Movements")))
                 .andExpect(jsonPath("$.paths['/pokemon/{id}/movements'].patch.tags", contains("Pokemon Movements")))
                 .andExpect(jsonPath("$.paths['/pokemon/{id}/movements'].delete.tags", contains("Pokemon Movements")))
+                .andExpect(jsonPath("$.paths['/pokemon/{id}/evolution'].get.tags", contains("Pokemon Evolution")))
+                .andExpect(jsonPath("$.paths['/pokemon/{id}/evolution'].post.tags", contains("Pokemon Evolution")))
+                .andExpect(jsonPath("$.paths['/pokemon/{id}/evolution'].put.tags", contains("Pokemon Evolution")))
+                .andExpect(jsonPath("$.paths['/pokemon/{id}/evolution'].delete.tags", contains("Pokemon Evolution")))
                 .andExpect(jsonPath("$.paths['/pokemon/all'].get.tags", contains("Pokemon")))
                 .andExpect(jsonPath("$.paths['/movements'].get.tags", contains("Movements")))
                 .andReturn().getResponse().getContentAsString();
@@ -55,6 +59,7 @@ class OpenApiIntegrationTest {
                 "/pokemon",
                 "/pokemon/{id}",
                 "/pokemon/{id}/movements",
+                "/pokemon/{id}/evolution",
                 "/movements",
                 "/movements/{id}"
         ), actualPathOrder);
