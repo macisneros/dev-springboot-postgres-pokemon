@@ -1,5 +1,6 @@
 package com.example.devspringbootpostgrespokemon.controller;
 
+import com.example.devspringbootpostgrespokemon.config.OpenApiConfig;
 import com.example.devspringbootpostgrespokemon.dto.LoginRequestDto;
 import com.example.devspringbootpostgrespokemon.dto.TokenResponseDto;
 import com.example.devspringbootpostgrespokemon.service.AuthService;
@@ -16,7 +17,7 @@ import javax.validation.Valid;
 @RestController
 @RequestMapping("/auth")
 @RequiredArgsConstructor
-@Tag(name = "Auth", description = "Autenticación y emisión de tokens JWT")
+@Tag(name = OpenApiConfig.TAG_AUTH)
 public class AuthController {
 
     private final AuthService authService;

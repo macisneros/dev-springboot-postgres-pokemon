@@ -2,7 +2,6 @@ package com.example.devspringbootpostgrespokemon.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -45,9 +44,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .mvcMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        .mvcMatchers(HttpMethod.GET, "/pokemon/**").hasAnyRole(Role.USER.name(), Role.ADMIN.name())
-                        .mvcMatchers(HttpMethod.POST, "/pokemon", "/pokemon/**").hasRole(Role.ADMIN.name())
-                        .mvcMatchers(HttpMethod.DELETE, "/pokemon", "/pokemon/**").hasRole(Role.ADMIN.name())
+                        .mvcMatchers("/pokemon", "/pokemon/**", "/movements", "/movements/**")
+                                .hasAnyRole(Role.USER.name(), Role.ADMIN.name())
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
