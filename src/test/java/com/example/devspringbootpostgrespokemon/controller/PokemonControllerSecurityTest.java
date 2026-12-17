@@ -6,6 +6,7 @@ import com.example.devspringbootpostgrespokemon.repository.EvolutionRepository;
 import com.example.devspringbootpostgrespokemon.repository.MovementRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonMovementsRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
+import com.example.devspringbootpostgrespokemon.repository.PokemonStatisticsRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -33,6 +36,7 @@ import java.util.List;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -63,6 +67,9 @@ class PokemonControllerSecurityTest {
     private PokemonRegisteredRepository pokemonRegisteredRepository;
 
     @Autowired
+    private PokemonStatisticsRepository pokemonStatisticsRepository;
+
+    @Autowired
     private EvolutionRepository evolutionRepository;
 
     @Autowired
@@ -71,10 +78,20 @@ class PokemonControllerSecurityTest {
     @Autowired
     private MovementRepository movementRepository;
 
+    @Autowired
+    private CacheManager cacheManager;
+
     private RegisteredPokemonModel pikachu;
 
     @BeforeEach
     void setUp() {
+        cacheManager.getCacheNames().forEach(name -> {
+            Cache cache = cacheManager.getCache(name);
+            if (cache != null) {
+                cache.clear();
+            }
+        });
+        pokemonStatisticsRepository.deleteAll();
         evolutionRepository.deleteAll();
         pokemonMovementsRepository.deleteAll();
         movementRepository.deleteAll();
@@ -100,6 +117,7 @@ class PokemonControllerSecurityTest {
     @Test
     void userRoleCanListPokemon() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
+        RegisteredPokemonModel raichu = savePokemon("Raichu");
 
         mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
@@ -107,11 +125,31 @@ class PokemonControllerSecurityTest {
                         .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/statistics")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"health\":35,\"attack\":55,\"defense\":40,\"specialAttack\":50,\"specialDefense\":50,\"velocity\":90}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/evolution")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"evolvedPokemonId\":" + raichu.getId() + "}"))
+                .andExpect(status().isCreated());
+
         mockMvc.perform(get(POKEMON_URL).header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$[?(@.name=='Pikachu')].movements", hasItem(contains("Impactrueno", "Ataque Rápido"))))
-                .andExpect(jsonPath("$[?(@.name=='Charmander')].movements", hasItem(empty())));
+                .andExpect(jsonPath("$[?(@.name=='Pikachu')].statistics.health", hasItem(35)))
+                .andExpect(jsonPath("$[?(@.name=='Pikachu')].statistics.velocity", hasItem(90)))
+                .andExpect(jsonPath("$[?(@.name=='Pikachu')].evolution.currentStage", hasItem(1)))
+                .andExpect(jsonPath("$[?(@.name=='Pikachu')].evolution.evolvesTo[0].name", hasItem("Raichu")))
+                .andExpect(jsonPath("$[?(@.name=='Raichu')].evolution.currentStage", hasItem(2)))
+                .andExpect(jsonPath("$[?(@.name=='Raichu')].evolution.evolvesFrom.name", hasItem("Pikachu")))
+                .andExpect(jsonPath("$[?(@.name=='Charmander')].movements", hasItem(empty())))
+                .andExpect(jsonPath("$[?(@.name=='Charmander')].statistics", hasItem(nullValue())))
+                .andExpect(jsonPath("$[?(@.name=='Charmander')].evolution.currentStage", hasItem(1)));
     }
 
     @Test
@@ -198,13 +236,18 @@ class PokemonControllerSecurityTest {
     @Test
     void userRoleCanGetSpecificPokemonById() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
+        RegisteredPokemonModel raichu = savePokemon("Raichu");
 
         mockMvc.perform(get("/pokemon/" + pikachu.getId())
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(pikachu.getId()))
                 .andExpect(jsonPath("$.name").value("Pikachu"))
-                .andExpect(jsonPath("$.movements.length()").value(0));
+                .andExpect(jsonPath("$.movements.length()").value(0))
+                .andExpect(jsonPath("$.statistics").value(nullValue()))
+                .andExpect(jsonPath("$.evolution.currentStage").value(1))
+                .andExpect(jsonPath("$.evolution.evolvesFrom").value(nullValue()))
+                .andExpect(jsonPath("$.evolution.evolvesTo", empty()));
 
         mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
@@ -212,13 +255,44 @@ class PokemonControllerSecurityTest {
                         .content("{\"movements\":[\"Impactrueno\"]}"))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/statistics")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"health\":35,\"attack\":55,\"defense\":40,\"specialAttack\":50,\"specialDefense\":50,\"velocity\":90}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/evolution")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"evolvedPokemonId\":" + raichu.getId() + "}"))
+                .andExpect(status().isCreated());
+
         mockMvc.perform(get("/pokemon/" + pikachu.getId())
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(pikachu.getId()))
                 .andExpect(jsonPath("$.name").value("Pikachu"))
                 .andExpect(jsonPath("$.movements.length()").value(1))
-                .andExpect(jsonPath("$.movements[0]").value("Impactrueno"));
+                .andExpect(jsonPath("$.movements[0]").value("Impactrueno"))
+                .andExpect(jsonPath("$.statistics.health").value(35))
+                .andExpect(jsonPath("$.statistics.attack").value(55))
+                .andExpect(jsonPath("$.statistics.defense").value(40))
+                .andExpect(jsonPath("$.statistics.specialAttack").value(50))
+                .andExpect(jsonPath("$.statistics.specialDefense").value(50))
+                .andExpect(jsonPath("$.statistics.velocity").value(90))
+                .andExpect(jsonPath("$.evolution.currentStage").value(1))
+                .andExpect(jsonPath("$.evolution.evolvesFrom").value(nullValue()))
+                .andExpect(jsonPath("$.evolution.evolvesTo.length()").value(1))
+                .andExpect(jsonPath("$.evolution.evolvesTo[0].id").value(raichu.getId()))
+                .andExpect(jsonPath("$.evolution.evolvesTo[0].name").value("Raichu"));
+
+        mockMvc.perform(get("/pokemon/" + raichu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.evolution.currentStage").value(2))
+                .andExpect(jsonPath("$.evolution.evolvesFrom.id").value(pikachu.getId()))
+                .andExpect(jsonPath("$.evolution.evolvesFrom.name").value("Pikachu"))
+                .andExpect(jsonPath("$.evolution.evolvesTo", empty()));
     }
 
     @Test

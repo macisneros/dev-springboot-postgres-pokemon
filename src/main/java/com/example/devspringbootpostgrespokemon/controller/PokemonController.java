@@ -1,8 +1,8 @@
 package com.example.devspringbootpostgrespokemon.controller;
 
 import com.example.devspringbootpostgrespokemon.config.OpenApiConfig;
+import com.example.devspringbootpostgrespokemon.dto.PokemonDetailDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonDto;
-import com.example.devspringbootpostgrespokemon.dto.PokemonMovementsDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonRequestDto;
 import com.example.devspringbootpostgrespokemon.service.PokemonService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,7 +38,7 @@ public class PokemonController {
     private final PokemonService pokemonService;
 
     @GetMapping("/all")
-    @Operation(summary = "Listar Pokémon registrados con sus movimientos (filtro opcional por name y paginado opcional con page/limit)")
+    @Operation(summary = "Listar Pokémon registrados con sus movimientos, estadísticas y evolución (filtro opcional por name y paginado opcional)")
     public ResponseEntity<?> getPokemonList(
             @RequestParam(required = false)
             @Pattern(regexp = ".*\\S.*", message = "Pokemon name filter cannot be blank") String name,
@@ -54,9 +54,9 @@ public class PokemonController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Obtener un Pokémon registrado por su ID con sus movimientos")
-    public ResponseEntity<PokemonMovementsDto> getPokemon(@PathVariable Long id) {
-        PokemonMovementsDto pokemonDto = pokemonService.getSpecificRegisteredPokemon(id);
+    @Operation(summary = "Obtener un Pokémon registrado por su ID con sus movimientos, estadísticas y evolución")
+    public ResponseEntity<PokemonDetailDto> getPokemon(@PathVariable Long id) {
+        PokemonDetailDto pokemonDto = pokemonService.getSpecificRegisteredPokemon(id);
 
         return ResponseEntity
                 .ok()
