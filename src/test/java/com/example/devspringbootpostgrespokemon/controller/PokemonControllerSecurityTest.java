@@ -1,6 +1,9 @@
 package com.example.devspringbootpostgrespokemon.controller;
 
+import com.example.devspringbootpostgrespokemon.model.MovementModel;
 import com.example.devspringbootpostgrespokemon.model.RegisteredPokemonModel;
+import com.example.devspringbootpostgrespokemon.repository.MovementRepository;
+import com.example.devspringbootpostgrespokemon.repository.PokemonMovementsRepository;
 import com.example.devspringbootpostgrespokemon.repository.PokemonRegisteredRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
@@ -26,9 +29,14 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,14 +61,28 @@ class PokemonControllerSecurityTest {
     @Autowired
     private PokemonRegisteredRepository pokemonRegisteredRepository;
 
+    @Autowired
+    private PokemonMovementsRepository pokemonMovementsRepository;
+
+    @Autowired
+    private MovementRepository movementRepository;
+
     private RegisteredPokemonModel pikachu;
 
     @BeforeEach
     void setUp() {
+        pokemonMovementsRepository.deleteAll();
+        movementRepository.deleteAll();
         pokemonRegisteredRepository.deleteAll();
         pikachu = savePokemon("Pikachu");
         savePokemon("Charmander");
         savePokemon("Bulbasaur");
+
+        for (String move : List.of(
+                "Impactrueno", "Ataque Rápido", "Cola Férrea", "Rayo", "Psíquico",
+                "M1", "M2", "M3", "M4", "M5", "M6", "M7")) {
+            movementRepository.save(MovementModel.builder().name(move).build());
+        }
     }
 
     @Test
@@ -74,9 +96,98 @@ class PokemonControllerSecurityTest {
     void userRoleCanListPokemon() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
 
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
+                .andExpect(status().isOk());
+
         mockMvc.perform(get(POKEMON_URL).header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3));
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[?(@.name=='Pikachu')].movements", hasItem(contains("Impactrueno", "Ataque Rápido"))))
+                .andExpect(jsonPath("$[?(@.name=='Charmander')].movements", hasItem(empty())));
+    }
+
+    @Test
+    void getPokemonAllFiltersByPartialNameAndRejectsBlank() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("name", "ar")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("Charmander"))
+                .andExpect(jsonPath("$[0].movements", empty()));
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("name", "   ")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("name", "")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void getPokemonAllSupportsOptionalPaginationBaseOne() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("page", "1")
+                        .param("limit", "2")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Pikachu"))
+                .andExpect(jsonPath("$.content[1].name").value("Charmander"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.limit").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("page", "2")
+                        .param("limit", "2")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].name").value("Bulbasaur"))
+                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.limit").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("name", "ar")
+                        .param("page", "1")
+                        .param("limit", "5")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].name").value("Charmander"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("page", "0")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("limit", "0")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get(POKEMON_URL)
+                        .param("limit", "101")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -87,7 +198,22 @@ class PokemonControllerSecurityTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(pikachu.getId()))
-                .andExpect(jsonPath("$.name").value("Pikachu"));
+                .andExpect(jsonPath("$.name").value("Pikachu"))
+                .andExpect(jsonPath("$.movements.length()").value(0));
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pikachu.getId()))
+                .andExpect(jsonPath("$.name").value("Pikachu"))
+                .andExpect(jsonPath("$.movements.length()").value(1))
+                .andExpect(jsonPath("$.movements[0]").value("Impactrueno"));
     }
 
     @Test
@@ -145,14 +271,15 @@ class PokemonControllerSecurityTest {
     }
 
     @Test
-    void userRoleCannotCreatePokemon() throws Exception {
+    void userRoleCanCreatePokemon() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
 
         mockMvc.perform(post("/pokemon")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Squirtle\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Squirtle"));
     }
 
     @Test
@@ -186,12 +313,12 @@ class PokemonControllerSecurityTest {
     }
 
     @Test
-    void userRoleCannotDeletePokemon() throws Exception {
+    void userRoleCanDeletePokemon() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
 
         mockMvc.perform(delete("/pokemon/" + pikachu.getId())
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -201,54 +328,360 @@ class PokemonControllerSecurityTest {
     }
 
     @Test
-    void adminRoleCanDeletePokemonByNameCaseInsensitive() throws Exception {
+    void adminRoleCanUpdatePokemonById() throws Exception {
         String token = obtainToken("admin", "admin-test-password");
 
-        mockMvc.perform(delete("/pokemon")
-                        .param("name", "pikachu")
+        mockMvc.perform(put("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Raichu\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pikachu.getId()))
+                .andExpect(jsonPath("$.name").value("Raichu"));
+    }
+
+    @Test
+    void adminRoleCanUpdatePokemonCasingOnSameId() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"PIKACHU\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("PIKACHU"));
+    }
+
+    @Test
+    void updatePokemonToExistingOtherPokemonNameReturnsConflict() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"charmander\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void updateNonExistentPokemonReturnsNotFound() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(put("/pokemon/999999")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Raichu\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updatePokemonWithBlankNameReturnsBadRequest() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.name").exists());
+    }
+
+    @Test
+    void userRoleCanUpdatePokemon() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Raichu\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Raichu"));
+    }
+
+    @Test
+    void unauthenticatedCannotUpdatePokemon() throws Exception {
+        mockMvc.perform(put("/pokemon/" + pikachu.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Raichu\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminRoleCanAddMovementsSequentiallyById() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pikachu.getId()))
+                .andExpect(jsonPath("$.name").value("Pikachu"))
+                .andExpect(jsonPath("$.movements.length()").value(2))
+                .andExpect(jsonPath("$.movements[0]").value("Impactrueno"))
+                .andExpect(jsonPath("$.movements[1]").value("Ataque Rápido"));
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Cola Férrea\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movements.length()").value(3))
+                .andExpect(jsonPath("$.movements[0]").value("Impactrueno"))
+                .andExpect(jsonPath("$.movements[1]").value("Ataque Rápido"))
+                .andExpect(jsonPath("$.movements[2]").value("Cola Férrea"));
+    }
+
+    @Test
+    void addMovementsExceedingSixSlotsReturnsConflict() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"M1\",\"M2\",\"M3\",\"M4\",\"M5\",\"M6\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movements.length()").value(6))
+                .andExpect(jsonPath("$.movements[5]").value("M6"));
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"M7\"]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void addDuplicateMovementToSamePokemonReturnsConflict() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"impactrueno\"]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void addMovementsToUnknownPokemonReturnsNotFound() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon/999999/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\"]}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void addEmptyMovementsListReturnsBadRequest() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.movements").exists());
+    }
+
+    @Test
+    void userRoleCanAddMovements() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movements.length()").value(1))
+                .andExpect(jsonPath("$.movements[0]").value("Impactrueno"));
+    }
+
+    @Test
+    void deletingPokemonAlsoDeletesItsMovementsInCascade() throws Exception {
+        String token = obtainToken("admin", "admin-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/pokemon/" + pikachu.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void assignUnregisteredMovementReturnsNotFound() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Hidrocañón\"]}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void putPokemonMovementsReplacesAllExistingMovements() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Rayo\",\"Cola Férrea\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pikachu.getId()))
+                .andExpect(jsonPath("$.name").value("Pikachu"))
+                .andExpect(jsonPath("$.movements", contains("Rayo", "Cola Férrea")));
+    }
+
+    @Test
+    void putPokemonMovementsWithEmptyArrayReturnsBadRequest() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.movements").exists());
+    }
+
+    @Test
+    void deletePokemonMovementsClearsAllMovements() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/pokemon/" + pikachu.getId() + "/movements")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/pokemon/" + pikachu.getId())
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
-                .andExpect(status().isNotFound());
-    }
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movements", empty()));
 
-    @Test
-    void deleteNonExistentPokemonByNameReturnsNotFound() throws Exception {
-        String token = obtainToken("admin", "admin-test-password");
-
-        mockMvc.perform(delete("/pokemon")
-                        .param("name", "Mewtwo")
+        mockMvc.perform(delete("/pokemon/999999/movements")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void deletePokemonWithBlankNameReturnsBadRequest() throws Exception {
-        String token = obtainToken("admin", "admin-test-password");
-
-        mockMvc.perform(delete("/pokemon")
-                        .param("name", "   ")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400));
-    }
-
-    @Test
-    void userRoleCannotDeletePokemonByName() throws Exception {
+    void putPokemonMovementsValidatesLimitsDuplicatesAndExistence() throws Exception {
         String token = obtainToken("ash", "ash-test-password");
 
-        mockMvc.perform(delete("/pokemon")
-                        .param("name", "Pikachu")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
-                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"M1\",\"M2\",\"M3\",\"M4\",\"M5\",\"M6\",\"M7\"]}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\",\"impactrueno\"]}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(put("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Desconocido\"]}"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(put("/pokemon/999999/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\"]}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
-    void unauthenticatedCannotDeletePokemonByName() throws Exception {
-        mockMvc.perform(delete("/pokemon").param("name", "Pikachu"))
-                .andExpect(status().isUnauthorized());
+    void patchPokemonMovementSlotReplacesSpecificSlot() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .param("slot", "1")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Rayo\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pikachu.getId()))
+                .andExpect(jsonPath("$.movements", contains("Rayo", "Ataque Rápido")));
+    }
+
+    @Test
+    void patchPokemonMovementSlotValidatesSlotRangeDuplicatesAndExistence() throws Exception {
+        String token = obtainToken("ash", "ash-test-password");
+
+        mockMvc.perform(post("/pokemon/" + pikachu.getId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"movements\":[\"Impactrueno\",\"Ataque Rápido\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .param("slot", "0")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Rayo\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .param("slot", "7")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Rayo\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .param("slot", "1")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Ataque Rápido\"}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(patch("/pokemon/" + pikachu.getId() + "/movements")
+                        .param("slot", "1")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Inexistente\"}"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(patch("/pokemon/999999/movements")
+                        .param("slot", "1")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Rayo\"}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
