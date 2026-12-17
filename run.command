@@ -24,13 +24,17 @@ if [ -z "${JAVA_HOME:-}" ] && [ -x /usr/libexec/java_home ]; then
   fi
 fi
 
-# Cargar variables de entorno desde .env si existe
+# Cargar variables de entorno desde .env si existe (sin evaluar caracteres especiales como '&')
 if [ -f ".env" ]; then
   echo "Cargando variables desde .env..."
-  set -a
-  # shellcheck disable=SC1091
-  source ".env"
-  set +a
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      ''|\#*) continue ;;
+    esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    export "$key=$value"
+  done < ".env"
 fi
 
 chmod +x ./mvnw
