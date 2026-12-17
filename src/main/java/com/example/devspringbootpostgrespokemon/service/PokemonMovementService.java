@@ -1,6 +1,6 @@
 package com.example.devspringbootpostgrespokemon.service;
 
-import com.example.devspringbootpostgrespokemon.dto.MovementRequestDto;
+import com.example.devspringbootpostgrespokemon.dto.PatchPokemonMovementsRequestDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonMovementsDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonMovementsRequestDto;
 import com.example.devspringbootpostgrespokemon.exception.MovementConflictException;
@@ -18,11 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.persistence.EntityNotFoundException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -85,49 +87,85 @@ public class PokemonMovementService {
     }
 
     @Transactional
-    public PokemonMovementsDto patchMovementSlotById(Long id, short slot, MovementRequestDto request) {
+    public PokemonMovementsDto patchMovementsById(Long id, PatchPokemonMovementsRequestDto request) {
         RegisteredPokemonModel pokemon = findPokemonByIdOrThrow(id);
-        MovementModel newMove = resolveCatalogMovements(List.of(request.getName())).get(0);
-
         List<PokemonMovementsModel> existing =
                 pokemonMovementsRepository.findByIdPokemonIdOrderBySlotAsc(pokemon.getId());
 
-        PokemonMovementsModel existingInSlot = null;
-        for (PokemonMovementsModel entry : existing) {
-            if (entry.getSlot() == slot) {
-                existingInSlot = entry;
-            } else if (entry.getId().getMovementId().equals(newMove.getId())) {
-                throw new MovementConflictException(
-                        "Pokemon '" + pokemon.getName() + "' already has movement '" + newMove.getName() + "'");
-            }
-        }
-
-        if (existingInSlot != null && existingInSlot.getId().getMovementId().equals(newMove.getId())) {
+        List<PatchPokemonMovementsRequestDto.MovementSlotPatch> patches = request.getMovements();
+        if (patches == null || patches.isEmpty()) {
             return toMovementsDto(pokemon, existing);
         }
 
-        if (existingInSlot != null) {
-            pokemonMovementsRepository.delete(existingInSlot);
-            pokemonMovementsRepository.flush();
-            existing.remove(existingInSlot);
+        Set<Short> patchSlots = new HashSet<>();
+        List<String> incomingNames = new ArrayList<>(patches.size());
+        for (PatchPokemonMovementsRequestDto.MovementSlotPatch patch : patches) {
+            if (!patchSlots.add(patch.getSlot())) {
+                throw new MovementConflictException("Duplicate slot " + patch.getSlot() + " in request");
+            }
+            incomingNames.add(patch.getName());
         }
 
-        PokemonMovementsModel replacement = PokemonMovementsModel.builder()
-                .id(PokemonMovementId.builder()
-                        .pokemonId(pokemon.getId())
-                        .movementId(newMove.getId())
-                        .build())
-                .pokemon(pokemon)
-                .movement(newMove)
-                .slot(slot)
+        List<MovementModel> resolvedMoves = resolveCatalogMovements(incomingNames);
+
+        Map<Short, PokemonMovementsModel> existingBySlot = new HashMap<>();
+        TreeMap<Short, MovementModel> finalBySlot = new TreeMap<>();
+        for (PokemonMovementsModel entry : existing) {
+            existingBySlot.put(entry.getSlot(), entry);
+            finalBySlot.put(entry.getSlot(), entry.getMovement());
+        }
+
+        for (int i = 0; i < patches.size(); i++) {
+            finalBySlot.put(patches.get(i).getSlot(), resolvedMoves.get(i));
+        }
+
+        Set<Long> finalMoveIds = new HashSet<>();
+        for (MovementModel move : finalBySlot.values()) {
+            if (!finalMoveIds.add(move.getId())) {
+                throw new MovementConflictException(
+                        "Pokemon '" + pokemon.getName() + "' already has movement '" + move.getName() + "'");
+            }
+        }
+
+        List<PokemonMovementsModel> toDelete = new ArrayList<>();
+        List<PokemonMovementsModel> toInsert = new ArrayList<>();
+        for (Short slot : patchSlots) {
+            PokemonMovementsModel previous = existingBySlot.get(slot);
+            MovementModel targetMove = finalBySlot.get(slot);
+            if (previous != null && previous.getId().getMovementId().equals(targetMove.getId())) {
+                continue;
+            }
+            if (previous != null) {
+                toDelete.add(previous);
+            }
+            toInsert.add(PokemonMovementsModel.builder()
+                    .id(PokemonMovementId.builder()
+                            .pokemonId(pokemon.getId())
+                            .movementId(targetMove.getId())
+                            .build())
+                    .pokemon(pokemon)
+                    .movement(targetMove)
+                    .slot(slot)
+                    .build());
+        }
+
+        if (!toDelete.isEmpty()) {
+            pokemonMovementsRepository.deleteAll(toDelete);
+            pokemonMovementsRepository.flush();
+        }
+        if (!toInsert.isEmpty()) {
+            pokemonMovementsRepository.saveAll(toInsert);
+        }
+
+        List<String> finalMovementNames = finalBySlot.values().stream()
+                .map(MovementModel::getName)
+                .collect(Collectors.toList());
+
+        return PokemonMovementsDto.builder()
+                .id(pokemon.getId())
+                .name(pokemon.getName())
+                .movements(finalMovementNames)
                 .build();
-
-        pokemonMovementsRepository.save(replacement);
-
-        List<PokemonMovementsModel> updated = new ArrayList<>(existing);
-        updated.add(replacement);
-        updated.sort(Comparator.comparing(PokemonMovementsModel::getSlot));
-        return toMovementsDto(pokemon, updated);
     }
 
     @Transactional

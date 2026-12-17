@@ -1,7 +1,7 @@
 package com.example.devspringbootpostgrespokemon.controller;
 
 import com.example.devspringbootpostgrespokemon.config.OpenApiConfig;
-import com.example.devspringbootpostgrespokemon.dto.MovementRequestDto;
+import com.example.devspringbootpostgrespokemon.dto.PatchPokemonMovementsRequestDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonMovementsDto;
 import com.example.devspringbootpostgrespokemon.dto.PokemonMovementsRequestDto;
 import com.example.devspringbootpostgrespokemon.service.PokemonMovementService;
@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,17 +17,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.validation.Valid;
-import javax.validation.constraints.Max;
-import javax.validation.constraints.Min;
 
 @RestController
 @RequestMapping("/pokemon")
 @RequiredArgsConstructor
-@Validated
 @Tag(name = OpenApiConfig.TAG_POKEMON_MOVEMENTS)
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME)
 public class PokemonMovementController {
@@ -52,14 +47,11 @@ public class PokemonMovementController {
     }
 
     @PatchMapping("/{id}/movements")
-    @Operation(summary = "Cambiar el movimiento en un slot específico (1-6) de un Pokémon por su ID")
-    public ResponseEntity<PokemonMovementsDto> patchMovementSlotById(
+    @Operation(summary = "Modificar los movimientos en los slots indicados (1-6) de un Pokémon por su ID")
+    public ResponseEntity<PokemonMovementsDto> patchMovementsById(
             @PathVariable Long id,
-            @RequestParam
-            @Min(value = 1, message = "Slot must be between 1 and 6")
-            @Max(value = 6, message = "Slot must be between 1 and 6") short slot,
-            @Valid @RequestBody MovementRequestDto request) {
-        return ResponseEntity.ok(pokemonMovementService.patchMovementSlotById(id, slot, request));
+            @Valid @RequestBody PatchPokemonMovementsRequestDto request) {
+        return ResponseEntity.ok(pokemonMovementService.patchMovementsById(id, request));
     }
 
     @DeleteMapping("/{id}/movements")
